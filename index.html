@@ -109,8 +109,7 @@ h1{perspective:700px}
 
 
 <main>
- <div class="demo">Demo: signatures are saved only in this browser</div>
- <h1 id="title"></h1>
+  <h1 id="title"></h1>
  <section class="stage" id="stage">
   <div class="card" id="card">
    <div class="page"><div class="cake" aria-hidden="true"><div class="tier t1"></div><div class="tier t2"></div><div class="candle"></div><div class="flame"></div></div><div id="sigs"></div></div>
@@ -149,11 +148,13 @@ h1{perspective:700px}
 // Edit these for the real party
 const CONFIG={name:"Lynaè",email:"lynaeolivia@icloud.com",greeting:"We love you, you are growing up to be a smart, wonderful, beautiful young lady. Keep doing the right thing and I promise all your dreams, goals and aspirations will come to fruition. You can do and be anything you want in this world. Always follow your heart."};
 const SIGNOFF="Love, TiTi and Family";
-const KEY="bday-demo-v1",INKS=["#241f4a","#c2185b","#1565c0","#00796b","#b45309"];
+const WISHES_URL="PASTE_WEB_APP_URL_HERE";
+const WISHES_ON=WISHES_URL.startsWith("https://script.google.com/");
+let boardNote="";
+const INKS=["#241f4a","#c2185b","#1565c0","#00796b","#b45309"];
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
 let entries=[],ink=INKS[0];
-try{const s=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(s))entries=s}catch(e){}
 
 $("title").textContent="Happy Sweet 16, "+CONFIG.name+"!";
 split3d($("title"));
@@ -166,7 +167,18 @@ function render(){
  const love=el("span",SIGNOFF);love.style.cssText="width:100%;text-align:center;color:#c2185b;font-size:1.25em;margin-bottom:6px";
  $("sigs").replaceChildren(love,...list.map((e,i)=>{const s=el("span",e.name);s.style.color=e.ink;s.style.transform="rotate("+((i*7)%11-5)+"deg)";return s}));
  $("board").replaceChildren(...list.map(e=>{const n=el("article","","note");n.append(el("p",e.msg));const b=el("b",e.name);b.style.color=e.ink;n.append(b);if(e.gift)n.append(el("span","Sent a gift card","tag"));return n}));
- if(!list.length)$("board").append(el("p","No wishes yet. Be the first to sign!"));
+ if(boardNote)$("board").prepend(el("p",boardNote));
+ else if(!list.length)$("board").append(el("p","No wishes yet. Be the first to sign!"));
+}
+async function loadWishes(){
+ if(!WISHES_ON){boardNote="The message board isn't connected yet.";render();return}
+ try{
+  const r=await fetch(WISHES_URL+"?t="+Date.now(),{cache:"no-store"});
+  const d=await r.json();
+  if(!d.ok)throw new Error(d.error||"load failed");
+  entries=d.wishes;boardNote="";
+ }catch(e){boardNote="Wishes can't load right now. They'll appear when the connection is back."}
+ render();
 }
 function confetti(){
  if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
@@ -185,21 +197,32 @@ $("stage").onpointerleave=()=>{$("card").style.removeProperty("--rx");$("card").
 
 INKS.forEach((c,i)=>{const b=el("button","","swatch");b.type="button";b.style.setProperty("--c",c);b.setAttribute("aria-label",["Navy","Berry","Blue","Teal","Amber"][i]+" ink");b.setAttribute("aria-pressed",!i);b.onclick=()=>{ink=c;[...$("inks").children].forEach(x=>x.setAttribute("aria-pressed",x===b))};$("inks").append(b)});
 
-$("form").onsubmit=ev=>{
+$("form").onsubmit=async ev=>{
  ev.preventDefault();
  const name=$("name").value.trim(),msg=$("msg").value.trim();
  if(!name||!msg){$("status").textContent="Add your name and a message.";return}
- entries.push({name,msg,ink,gift:$("gift").checked});
- let saved=true;try{localStorage.setItem(KEY,JSON.stringify(entries))}catch(e){saved=false}
- render();$("form").reset();
- $("status").textContent=saved?"Signed! Your name is on the card.":"Signed, but this browser will forget it on reload.";
- setOpen(true);$("stage").scrollIntoView({behavior:"smooth"});
+ if(!WISHES_ON){$("status").textContent="The message board isn't connected yet.";return}
+ $("status").textContent="Saving…";
+ try{
+  // no-cors: the browser can't read the reply, so the board is checked below
+  await fetch(WISHES_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain"},body:JSON.stringify({name,msg,ink,gift:$("gift").checked})});
+ }catch(e){$("status").textContent="Couldn't save. Check your connection and try again.";return}
+ await new Promise(r=>setTimeout(r,1500));
+ await loadWishes();
+ const found=entries.some(x=>x.name===name&&x.msg===msg);
+ if(found){
+  $("form").reset();
+  $("status").textContent="Signed! Your name is on the card.";
+  setOpen(true);$("stage").scrollIntoView({behavior:"smooth"});
+ }else{
+  $("status").textContent="Sent, but it hasn't shown up yet. Wait a moment, then press Sign the card again if it's still missing.";
+ }
 };
 $("copy").onclick=()=>{
  const fail=()=>{getSelection().selectAllChildren($("email"));$("copy").textContent="Selected"};
  try{navigator.clipboard.writeText(CONFIG.email).then(()=>$("copy").textContent="Copied",fail)}catch(e){fail()}
 };
-render();
+render();loadWishes();setInterval(loadWishes,45000);
 
 // Slideshow
 $("backup").onerror=()=>$("soundnote").textContent="This browser could not load the music.";
