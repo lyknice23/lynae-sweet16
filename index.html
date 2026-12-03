@@ -207,15 +207,20 @@ $("form").onsubmit=async ev=>{
   // no-cors: the browser can't read the reply, so the board is checked below
   await fetch(WISHES_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain"},body:JSON.stringify({name,msg,ink,gift:$("gift").checked})});
  }catch(e){$("status").textContent="Couldn't save. Check your connection and try again.";return}
- await new Promise(r=>setTimeout(r,1500));
- await loadWishes();
- const found=entries.some(x=>x.name===name&&x.msg===msg);
+ // Apps Script can take a few seconds to write the row, so keep checking for a while
+ const before=entries.length;
+ let found=false;
+ for(let i=0;i<6&&!found;i++){
+  await new Promise(r=>setTimeout(r,1500));
+  await loadWishes();
+  found=entries.length>before||entries.some(x=>x.name===name&&x.msg===msg);
+ }
  if(found){
   $("form").reset();
   $("status").textContent="Signed! Your name is on the card.";
   setOpen(true);$("stage").scrollIntoView({behavior:"smooth"});
  }else{
-  $("status").textContent="Sent, but it hasn't shown up yet. Wait a moment, then press Sign the card again if it's still missing.";
+  $("status").textContent="Sent, but we can't see it yet. Refresh the page in a minute to check before you sign again, so you don't sign twice.";
  }
 };
 $("copy").onclick=()=>{
