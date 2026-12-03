@@ -57,6 +57,8 @@ ol{margin:0;padding-left:20px}
 .note{background:var(--paper);color:var(--ink);border-radius:6px;padding:16px;box-shadow:0 8px 18px #0005;transform:rotate(-1deg);overflow-wrap:anywhere}
 .note:nth-child(even){transform:rotate(1.2deg);background:#fff1c7}
 .note p{margin:0 0 8px;white-space:pre-wrap}
+.note .media{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border:0;border-radius:4px;margin:0 0 8px;background:#0001}
+.note iframe.media{aspect-ratio:16/9;height:auto}
 .note b{font:600 1.5rem var(--hand);display:block}
 .tag{font-size:.75rem;font-weight:800;background:var(--bg2);color:#fff;border-radius:99px;padding:2px 10px;margin-right:4px}
 .bit{position:fixed;top:-14px;width:9px;height:14px;pointer-events:none;animation:fall linear forwards;z-index:5}
@@ -125,7 +127,9 @@ h1{perspective:700px}
   <form class="panel" id="form">
    <h2>Sign the card</h2>
    <label>Your name<input type="text" id="name" maxlength="30" required></label>
-   <label>Your message<textarea id="msg" rows="3" maxlength="500" required></textarea></label>
+   <label>Your message<textarea id="msg" rows="3" maxlength="500"></textarea></label>
+   <label>Add a photo or short video (optional)<input type="file" id="media" accept="image/*,video/*"></label>
+   <p class="small" id="mediaPrev"></p>
    <div class="row" id="inks" role="group" aria-label="Ink color"></div>
    <label class="check"><input type="checkbox" id="gift"> I sent a gift card</label>
    <button type="submit">Sign the card</button>
@@ -155,6 +159,38 @@ const INKS=["#241f4a","#c2185b","#1565c0","#00796b","#b45309"];
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
 let entries=[],ink=INKS[0];
+const MAX_VIDEO=15*1024*1024;
+const VIDEO_TYPES=["video/mp4","video/quicktime","video/webm"];
+let media=null;
+const toBase64=blob=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(",")[1]);r.onerror=rej;r.readAsDataURL(blob)});
+async function shrinkPhoto(file){
+ const url=URL.createObjectURL(file);
+ try{
+  const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url});
+  const s=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight));
+  const c=document.createElement("canvas");c.width=Math.round(img.naturalWidth*s);c.height=Math.round(img.naturalHeight*s);
+  c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  return await new Promise(res=>c.toBlob(res,"image/jpeg",0.85));
+ }finally{URL.revokeObjectURL(url)}
+}
+$("media").onchange=async()=>{
+ media=null;$("mediaPrev").textContent="";
+ const f=$("media").files[0];if(!f)return;
+ const ext=(f.name.split(".").pop()||"").toLowerCase();
+ const vmime=f.type||{mov:"video/quicktime",mp4:"video/mp4",webm:"video/webm"}[ext]||"";
+ try{
+  if(vmime.startsWith("video/")){
+   if(!VIDEO_TYPES.includes(vmime))throw new Error("Use an MP4 or MOV video.");
+   if(f.size>MAX_VIDEO)throw new Error("That video is over 15 MB. Try a shorter clip (about 30 seconds).");
+   media={type:"video",mime:vmime,data:await toBase64(f)};
+   $("mediaPrev").textContent="Video ready to send.";
+  }else{
+   const blob=await shrinkPhoto(f);
+   media={type:"image",mime:"image/jpeg",data:await toBase64(blob)};
+   $("mediaPrev").textContent="Photo ready to send.";
+  }
+ }catch(e){$("media").value="";$("mediaPrev").textContent=e.message||"Couldn't read that file. Try another.";}
+};
 
 $("title").textContent="Happy Sweet 16, "+CONFIG.name+"!";
 split3d($("title"));
@@ -162,11 +198,16 @@ split3d(document.querySelector("#show h1"));
 $("greeting").textContent=CONFIG.greeting;
 $("email").textContent=CONFIG.email;
 
+function mediaFor(e){
+ if(!/^[\w-]{10,}$/.test(e.mediaId||""))return null;
+ if(e.mediaType==="video"){const f=document.createElement("iframe");f.className="media";f.src="https://drive.google.com/file/d/"+e.mediaId+"/preview";f.title="Video from "+e.name;f.loading="lazy";return f}
+ const im=document.createElement("img");im.className="media";im.src="https://drive.google.com/thumbnail?id="+e.mediaId+"&sz=w800";im.alt="Photo from "+e.name;im.loading="lazy";return im;
+}
 function render(){
  const list=entries;
  const love=el("span",SIGNOFF);love.style.cssText="width:100%;text-align:center;color:#c2185b;font-size:1.25em;margin-bottom:6px";
  $("sigs").replaceChildren(love,...list.map((e,i)=>{const s=el("span",e.name);s.style.color=e.ink;s.style.transform="rotate("+((i*7)%11-5)+"deg)";return s}));
- $("board").replaceChildren(...list.map(e=>{const n=el("article","","note");n.append(el("p",e.msg));const b=el("b",e.name);b.style.color=e.ink;n.append(b);if(e.gift)n.append(el("span","Sent a gift card","tag"));return n}));
+ $("board").replaceChildren(...list.map(e=>{const n=el("article","","note");const m=mediaFor(e);if(m)n.append(m);if(e.msg)n.append(el("p",e.msg));const b=el("b",e.name);b.style.color=e.ink;n.append(b);if(e.gift)n.append(el("span","Sent a gift card","tag"));return n}));
  if(boardNote)$("board").prepend(el("p",boardNote));
  else if(!list.length)$("board").append(el("p","No wishes yet. Be the first to sign!"));
 }
@@ -200,23 +241,25 @@ INKS.forEach((c,i)=>{const b=el("button","","swatch");b.type="button";b.style.se
 $("form").onsubmit=async ev=>{
  ev.preventDefault();
  const name=$("name").value.trim(),msg=$("msg").value.trim();
- if(!name||!msg){$("status").textContent="Add your name and a message.";return}
+ if(!name||(!msg&&!media)){$("status").textContent="Add your name and a message or a photo.";return}
  if(!WISHES_ON){$("status").textContent="The message board isn't connected yet.";return}
- $("status").textContent="Saving…";
+ $("status").textContent=media?"Sending your photo or video. This can take a minute…":"Saving…";
+ const body={name,msg,ink,gift:$("gift").checked};
+ if(media)body.media=media;
  try{
   // no-cors: the browser can't read the reply, so the board is checked below
-  await fetch(WISHES_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain"},body:JSON.stringify({name,msg,ink,gift:$("gift").checked})});
+  await fetch(WISHES_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain"},body:JSON.stringify(body)});
  }catch(e){$("status").textContent="Couldn't save. Check your connection and try again.";return}
- // Apps Script can take a few seconds to write the row, so keep checking for a while
+ // Apps Script can take a few seconds to write the row (longer with a file), so keep checking for a while
  const before=entries.length;
  let found=false;
- for(let i=0;i<6&&!found;i++){
+ for(let i=0;i<(media?20:6)&&!found;i++){
   await new Promise(r=>setTimeout(r,1500));
   await loadWishes();
   found=entries.length>before||entries.some(x=>x.name===name&&x.msg===msg);
  }
  if(found){
-  $("form").reset();
+  $("form").reset();media=null;$("mediaPrev").textContent="";
   $("status").textContent="Signed! Your name is on the card.";
   setOpen(true);$("stage").scrollIntoView({behavior:"smooth"});
  }else{
