@@ -3,7 +3,7 @@
 
 const SHEET_NAME = 'Wishes';
 const MAX_NAME = 30;
-const MAX_MSG = 300;
+const MAX_MSG = 500;
 const INKS = ['#241f4a', '#c2185b', '#1565c0', '#00796b', '#b45309'];
 
 // Returns all wishes, oldest first.
