@@ -200,8 +200,8 @@ function startShow(){
  const list=own.length?own:photos;
  song.currentTime=0;song.muted=muted;song.volume=1;
  song.play().then(()=>$("soundnote").textContent="",e=>$("soundnote").textContent="Music did not start ("+e.name+"). Press play on the music bar.");
- // photos share the length of the recording, with at least 1s each
- const per=Math.max(1000,(song.duration||66090/1000)*1000/list.filter(s=>!s.endsWith(".mp4")).length);
+ // photos share the recording time left after the video, with at least 1s each
+ const per=Math.max(1000,((song.duration||66.09)-(list.includes("video.mp4")?12.63:0))*1000/list.filter(s=>!s.endsWith(".mp4")).length);
  $("frame").style.setProperty("--in",Math.min(1200,per*.35)+"ms");
  $("frame").hidden=$("mute").hidden=false;$("play").hidden=$("pick").hidden=true;$("skip").textContent="Skip to the card";
  const imgs=list.map((src,i)=>{if(src.endsWith(".mp4")){const v=el("video");v.muted=true;v.playsInline=true;v.preload="auto";v.src=src;v.setAttribute("aria-label","Birthday video");return v}const m=el("img");m.src=src;m.alt="Birthday photo "+(i+1);return m});
