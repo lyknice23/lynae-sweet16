@@ -68,6 +68,12 @@ function getFolder_() {
   return found.hasNext() ? found.next() : DriveApp.createFolder(FOLDER_NAME);
 }
 
+// Run this once from the editor (pick authorizeDrive in the menu, then Run)
+// so Google asks you to approve Drive access.
+function authorizeDrive() {
+  getFolder_();
+}
+
 function clean_(value, max) {
   let out = String(value || '').replace(/[\u0000-\u001F<>]/g, '').trim().slice(0, max);
   // Stop a cell being read as a formula
